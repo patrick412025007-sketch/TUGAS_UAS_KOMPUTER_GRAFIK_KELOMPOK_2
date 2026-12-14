@@ -1,0 +1,2 @@
+# TUGAS_UAS_KOMPUTER_GRAFIK_KELOMPOK_2
+simulasi tata surya
