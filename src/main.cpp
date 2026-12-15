@@ -5,98 +5,42 @@
 
 #include <iostream>
 #include <vector>
-#include <cmath>
+#include <string>
+#include <fstream>
 
 #include "camera.h"
 #include "shader.h"
+#include "mesh.h"
+#include "obj_loader.h"
+#include "texture.h"
 
-// Ukuran Window
 const unsigned int SCR_WIDTH = 1280;
 const unsigned int SCR_HEIGHT = 720;
 
-// Instance Kamera
 Camera camera(glm::vec3(0.0f, 18.0f, 34.0f));
 float lastX = SCR_WIDTH / 2.0f;
 float lastY = SCR_HEIGHT / 2.0f;
 bool firstMouse = true;
 
-// Timing
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
-// Deklarasi Callback
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void mouse_callback(GLFWwindow* window, double xposIn, double yposIn);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
 void processInput(GLFWwindow* window);
 
-// Helper membuat geometri cincin orbit (GL_LINE_LOOP)
-unsigned int createOrbitRingVAO(float radius, int segments, int& outVertexCount) {
-    std::vector<float> vertices;
-    for (int i = 0; i < segments; ++i) {
-        float theta = 2.0f * 3.14159265f * float(i) / float(segments);
-        vertices.push_back(radius * cosf(theta)); // X
-        vertices.push_back(0.0f);                  // Y
-        vertices.push_back(radius * sinf(theta)); // Z
-    }
-    outVertexCount = segments;
-
-    unsigned int VAO, VBO;
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-
-    glBindVertexArray(VAO);
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
-
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-
-    glBindVertexArray(0);
-    return VAO;
-}
-
-// Helper membuat kubus uji coba 3D
-unsigned int createCubeVAO() {
-    float vertices[] = {
-        // Belakang
-        -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,
-         0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
-        // Depan
-        -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
-         0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f, -0.5f,  0.5f,
-        // Kiri
-        -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
-        -0.5f, -0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,
-        // Kanan
-         0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f,
-         0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
-        // Bawah
-        -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,
-         0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f,
-        // Atas
-        -0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,
-         0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f
-    };
-
-    unsigned int VAO, VBO;
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-
-    glBindVertexArray(VAO);
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-
-    glBindVertexArray(0);
-    return VAO;
+// Helper mencari root folder secara otomatis ("" atau "../")
+std::string getRootPath() {
+    std::ifstream test1("shaders/basic.vert");
+    if (test1.good()) return "";
+    std::ifstream test2("../shaders/basic.vert");
+    if (test2.good()) return "../";
+    return "";
 }
 
 int main() {
-    // 1. Inisialisasi GLFW
     if (!glfwInit()) {
         std::cerr << "Gagal menginisialisasi GLFW" << std::endl;
         return -1;
@@ -105,7 +49,7 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    GLFWwindow* window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "Mini Solar System - Tahap 1 (Camera & Projection)", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "Mini Solar System - Tahap 2 (Assets & Textures)", NULL, NULL);
     if (!window) {
         std::cerr << "Gagal membuat window GLFW" << std::endl;
         glfwTerminate();
@@ -113,70 +57,71 @@ int main() {
     }
     glfwMakeContextCurrent(window);
 
-    // Registrasi Callback
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
     glfwSetScrollCallback(window, scroll_callback);
     glfwSetKeyCallback(window, key_callback);
-
-    // Tangkap kursor mouse untuk kontrol kamera FPS/Free-look
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
-    // 2. Inisialisasi GLAD
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         std::cerr << "Gagal menginisialisasi GLAD" << std::endl;
         return -1;
     }
 
-    // Aktifkan Depth Testing
     glEnable(GL_DEPTH_TEST);
 
-    // 3. Muat Shader Dasar
-    Shader basicShader("shaders/basic.vert", "shaders/basic.frag");
+    std::string root = getRootPath();
+    std::cout << "Root Path terdeteksi: '" << root << "'" << std::endl;
 
-    // 4. Siapkan Objek Uji Coba (Kubus & 4 Cincin Orbit)
-    unsigned int cubeVAO = createCubeVAO();
+    // 1. Muat Shader
+    Shader basicShader((root + "shaders/basic.vert").c_str(), (root + "shaders/basic.frag").c_str());
+    Shader texturedShader((root + "shaders/textured.vert").c_str(), (root + "shaders/textured.frag").c_str());
 
+    // 2. Muat Model .OBJ
+    Mesh sphereMesh = ObjLoader::LoadOBJ(root + "assets/models/sphere.obj", true);
+    Mesh stationMesh = ObjLoader::LoadOBJ(root + "assets/models/station.obj", true);
+
+    // 3. Muat Tekstur
+    unsigned int texStars   = TextureLoader::LoadTexture2D(root + "assets/textures/stars.png");
+    unsigned int texSun     = TextureLoader::LoadTexture2D(root + "assets/textures/sun.png");
+    unsigned int texMercury = TextureLoader::LoadTexture2D(root + "assets/textures/mercury.png");
+    unsigned int texVenus   = TextureLoader::LoadTexture2D(root + "assets/textures/venus.png");
+    unsigned int texEarth   = TextureLoader::LoadTexture2D(root + "assets/textures/earth.png");
+    unsigned int texMars    = TextureLoader::LoadTexture2D(root + "assets/textures/mars.png");
+    unsigned int texMoon    = TextureLoader::LoadTexture2D(root + "assets/textures/moon.png");
+    unsigned int texStation = TextureLoader::LoadTexture2D(root + "assets/textures/station.png");
+
+    // 4. Siapkan Cincin Orbit
     float orbitRadii[4] = { 9.0f, 13.0f, 18.0f, 23.0f };
-    unsigned int orbitVAOs[4];
-    int orbitVertexCounts[4];
+    float planetScales[4] = { 0.75f, 1.05f, 1.25f, 0.95f };
+    unsigned int planetTextures[4] = { texMercury, texVenus, texEarth, texMars };
+
+    LineLoop orbitRings[4];
     for (int i = 0; i < 4; ++i) {
-        orbitVAOs[i] = createOrbitRingVAO(orbitRadii[i], 96, orbitVertexCounts[i]);
+        orbitRings[i].CreateCircle(orbitRadii[i], 128);
     }
 
-    // Warna penanda sementara untuk 4 planet (Merkurius, Venus, Bumi, Mars)
-    glm::vec3 planetColors[4] = {
-        glm::vec3(0.7f, 0.7f, 0.7f), // Merkurius
-        glm::vec3(0.9f, 0.7f, 0.3f), // Venus
-        glm::vec3(0.2f, 0.5f, 1.0f), // Bumi
-        glm::vec3(0.9f, 0.3f, 0.2f)  // Mars
-    };
+    texturedShader.use();
+    glUniform1i(glGetUniformLocation(texturedShader.ID, "uTexture"), 0);
 
     // 5. Render Loop Utama
     while (!glfwWindowShouldClose(window)) {
-        // Hitung deltaTime
         float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
-        // Input Keyboard Kontinu
         processInput(window);
 
-        // Bersihkan layar (warna biru gelap ruang angkasa / blueprint)
         if (camera.Mode == ProjectionMode::PERSPECTIVE) {
-            glClearColor(0.04f, 0.05f, 0.09f, 1.0f);
+            glClearColor(0.02f, 0.02f, 0.05f, 1.0f);
         } else {
-            glClearColor(0.05f, 0.12f, 0.22f, 1.0f); // Nuansa biru blueprint saat Ortho
+            glClearColor(0.05f, 0.12f, 0.22f, 1.0f);
         }
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        // Update Judul Window dengan Info Mode Proyeksi
         std::string modeStr = (camera.Mode == ProjectionMode::PERSPECTIVE) ? "PERSPECTIVE" : "ORTHOGRAPHIC (Blueprint)";
-        std::string title = "Mini Solar System [Tahap 1] | Mode (P): " + modeStr + " | WASD+QE + Mouse + Scroll";
+        std::string title = "Mini Solar System [Tahap 2: Assets & Textures] | Mode (P): " + modeStr;
         glfwSetWindowTitle(window, title.c_str());
-
-        // Aktifkan Shader & Kirim Matriks View + Projection
-        basicShader.use();
 
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
@@ -185,42 +130,86 @@ int main() {
         glm::mat4 projection = camera.GetProjectionMatrix(aspect);
         glm::mat4 view = camera.GetViewMatrix();
 
+        // --- A. Render Objek Bertekstur ---
+        texturedShader.use();
+        texturedShader.setMat4("projection", projection);
+        texturedShader.setMat4("view", view);
+        glActiveTexture(GL_TEXTURE0);
+
+        // 1) Latar Bintang (Sky Sphere dengan tiling 3x2)
+        glDepthMask(GL_FALSE);
+        glBindTexture(GL_TEXTURE_2D, texStars);
+        glm::mat4 skyModel = glm::translate(glm::mat4(1.0f), camera.Position);
+        skyModel = glm::scale(skyModel, glm::vec3(140.0f));
+        texturedShader.setMat4("model", skyModel);
+        glUniform2f(glGetUniformLocation(texturedShader.ID, "uUVScale"), 3.0f, 2.0f);
+        sphereMesh.Draw();
+        glDepthMask(GL_TRUE);
+
+        // Reset UV Scale ke 1x1
+        glUniform2f(glGetUniformLocation(texturedShader.ID, "uUVScale"), 1.0f, 1.0f);
+
+        // 2) Matahari
+        glBindTexture(GL_TEXTURE_2D, texSun);
+        glm::mat4 sunModel = glm::scale(glm::mat4(1.0f), glm::vec3(3.6f));
+        texturedShader.setMat4("model", sunModel);
+        sphereMesh.Draw();
+
+        // 3) 4 Planet
+        for (int i = 0; i < 4; ++i) {
+            glBindTexture(GL_TEXTURE_2D, planetTextures[i]);
+            glm::mat4 planetModel = glm::translate(glm::mat4(1.0f), glm::vec3(orbitRadii[i], 0.0f, 0.0f));
+            planetModel = glm::scale(planetModel, glm::vec3(planetScales[i]));
+            texturedShader.setMat4("model", planetModel);
+            sphereMesh.Draw();
+        }
+
+        // 4) Bulan
+        glm::vec3 earthPos(orbitRadii[2], 0.0f, 0.0f);
+        glBindTexture(GL_TEXTURE_2D, texMoon);
+        glm::mat4 moonModel = glm::translate(glm::mat4(1.0f), earthPos + glm::vec3(2.3f, 0.2f, 0.0f));
+        moonModel = glm::scale(moonModel, glm::vec3(0.35f));
+        texturedShader.setMat4("model", moonModel);
+        sphereMesh.Draw();
+
+        // 5) Stasiun Luar Angkasa
+        glBindTexture(GL_TEXTURE_2D, texStation);
+        glm::mat4 stationModel = glm::translate(glm::mat4(1.0f), earthPos + glm::vec3(-1.8f, 0.8f, 1.1f));
+        stationModel = glm::rotate(stationModel, glm::radians(25.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+        stationModel = glm::scale(stationModel, glm::vec3(0.45f));
+        texturedShader.setMat4("model", stationModel);
+        stationMesh.Draw();
+
+        // --- B. Render Cincin Orbit ---
+        basicShader.use();
         basicShader.setMat4("projection", projection);
         basicShader.setMat4("view", view);
+        basicShader.setMat4("model", glm::mat4(1.0f));
+        basicShader.setVec3("uColor", glm::vec3(0.35f, 0.55f, 0.75f));
 
-        // Gambar Matahari di Pusat (0, 0, 0)
-        glBindVertexArray(cubeVAO);
-        glm::mat4 sunModel = glm::scale(glm::mat4(1.0f), glm::vec3(3.5f));
-        basicShader.setMat4("model", sunModel);
-        basicShader.setVec3("uColor", glm::vec3(1.0f, 0.85f, 0.1f));
-        glDrawArrays(GL_TRIANGLES, 0, 36);
-
-        // Gambar 4 Cincin Orbit & 4 Kubus Penanda Planet
         for (int i = 0; i < 4; ++i) {
-            // Gambar Cincin Orbit
-            glBindVertexArray(orbitVAOs[i]);
-            basicShader.setMat4("model", glm::mat4(1.0f));
-            basicShader.setVec3("uColor", glm::vec3(0.35f, 0.55f, 0.75f));
-            glDrawArrays(GL_LINE_LOOP, 0, orbitVertexCounts[i]);
-
-            // Gambar Kubus Planet Statis di Sumbu X pada Radius Masing-masing
-            glBindVertexArray(cubeVAO);
-            glm::mat4 planetModel = glm::translate(glm::mat4(1.0f), glm::vec3(orbitRadii[i], 0.0f, 0.0f));
-            planetModel = glm::scale(planetModel, glm::vec3(1.2f));
-            basicShader.setMat4("model", planetModel);
-            basicShader.setVec3("uColor", planetColors[i]);
-            glDrawArrays(GL_TRIANGLES, 0, 36);
+            orbitRings[i].Draw();
         }
 
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
 
-    // Cleanup
-    glDeleteVertexArrays(1, &cubeVAO);
+    sphereMesh.Destroy();
+    stationMesh.Destroy();
     for (int i = 0; i < 4; ++i) {
-        glDeleteVertexArrays(1, &orbitVAOs[i]);
+        orbitRings[i].Destroy();
     }
+
+    glDeleteTextures(1, &texStars);
+    glDeleteTextures(1, &texSun);
+    glDeleteTextures(1, &texMercury);
+    glDeleteTextures(1, &texVenus);
+    glDeleteTextures(1, &texEarth);
+    glDeleteTextures(1, &texMars);
+    glDeleteTextures(1, &texMoon);
+    glDeleteTextures(1, &texStation);
+
     glfwTerminate();
     return 0;
 }
@@ -229,7 +218,8 @@ void processInput(GLFWwindow* window) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
-    bool isSprinting = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS);
+    bool isSprinting = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                        glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS);
 
     if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
         camera.ProcessKeyboard(CameraMovement::FORWARD, deltaTime, isSprinting);
@@ -246,7 +236,6 @@ void processInput(GLFWwindow* window) {
 }
 
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
-    // Toggle Proyeksi P (sekali tekan, tidak berulang saat ditahan)
     if (key == GLFW_KEY_P && action == GLFW_PRESS) {
         camera.ToggleProjectionMode();
     }
@@ -267,10 +256,13 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn) {
     }
 
     float xoffset = xpos - lastX;
-    float yoffset = lastY - ypos; // Dibalik karena koordinat Y layar dari bawah ke atas
+    float yoffset = lastY - ypos;
+
     lastX = xpos;
     lastY = ypos;
+
     camera.ProcessMouseMovement(xoffset, yoffset);
+
 }
 
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset) {
